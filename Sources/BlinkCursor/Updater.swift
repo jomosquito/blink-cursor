@@ -23,7 +23,7 @@ final class Updater: ObservableObject {
         var assets: [Asset]
     }
 
-    static let currentVersion =
+    nonisolated static let currentVersion =
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
 
     @Published private(set) var state = State.upToDate
@@ -32,7 +32,11 @@ final class Updater: ObservableObject {
     func check() async {
         // The "latest" endpoint leaves out prereleases, and test builds are prereleases.
         let list = URL(string: "https://api.github.com/repos/jomosquito/blink-cursor/releases?per_page=5")!
-        let request = URLRequest(url: list, cachePolicy: .reloadIgnoringLocalCacheData)
+        var request = URLRequest(url: list, cachePolicy: .reloadIgnoringLocalCacheData)
+        // CI machines share addresses that are often over GitHub's limit for anonymous requests.
+        if let token = ProcessInfo.processInfo.environment["GITHUB_TOKEN"] {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         guard let (data, _) = try? await URLSession.shared.data(for: request),
               let releases = try? JSONDecoder().decode([Release].self, from: data) else { return }
         for release in releases {

@@ -62,13 +62,15 @@ jobs:
       - name: Check that the app can update itself to the newest release
         if: env.SIGN_IDENTITY != ''
         timeout-minutes: 2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           app="$RUNNER_TEMP/BlinkCursor.app"
           ditto dist/BlinkCursor.app "$app"
-          newest="$(curl -fsS https://api.github.com/repos/$GITHUB_REPOSITORY/releases | jq -r '.[0].tag_name')"
+          newest="$(GH_TOKEN="$GITHUB_TOKEN" gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[0].tag_name')"
           version() { plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"; }
           echo "Installed $(version), newest release $newest"
-          open "$app" --args -installUpdate YES
+          open --env GITHUB_TOKEN="$GITHUB_TOKEN" "$app" --args -installUpdate YES
           for _ in $(seq 40); do [ "v$(version)" = "$newest" ] && break; sleep 1; done
           sleep 4
           screencapture -x "$RUNNER_TEMP/updated.png" || true
