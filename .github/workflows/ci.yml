@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test
+        run: swift test
+
+      # Pull requests from forks cannot read secrets, so they build with an ad hoc signature.
+      - name: Load signing certificate
+        env:
+          SIGNING_P12: ${{ secrets.SIGNING_P12 }}
+          SIGNING_P12_PASSWORD: ${{ secrets.SIGNING_P12_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_P12" ]; then
+            if [ "$GITHUB_REF_TYPE" = tag ]; then
+              echo "::error::SIGNING_P12 is missing, so this release would lose the user's permissions."
+              exit 1
+            fi
+            echo "No signing certificate. Using an ad hoc signature."
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(uuidgen)"
+          echo "$SIGNING_P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$SIGNING_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          security find-certificate -c "BlinkCursor Signing" -p "$keychain" > "$RUNNER_TEMP/signing.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/signing.pem"
+          rm "$RUNNER_TEMP/signing.p12"
+          echo "SIGN_IDENTITY=BlinkCursor Signing" >> "$GITHUB_ENV"
+
+      - name: Build app
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; else version=0.0.0; fi
+          scripts/bundle.sh "$version"
+
+      - name: Check that the app starts and stays open
+        run: |
+          open dist/BlinkCursor.app
+          sleep 8
+          screencapture -x "$RUNNER_TEMP/screen.png" || true
+          pgrep -x BlinkCursor || { cat ~/Library/Logs/DiagnosticReports/BlinkCursor* 2>/dev/null | head -100; exit 1; }
+          pkill -x BlinkCursor
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: BlinkCursor
+          path: dist/BlinkCursor.zip
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: startup-screenshot
+          path: ${{ runner.temp }}/screen.png
+          if-no-files-found: ignore
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: BlinkCursor
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A tag with a suffix, such as v0.1.0-test.1, is a prerelease.
+          flags=(--generate-notes)
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" BlinkCursor.zip --repo "$GITHUB_REPOSITORY" --verify-tag "${flags[@]}"
