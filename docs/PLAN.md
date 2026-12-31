@@ -42,7 +42,7 @@ This PC runs Windows, so code is written here, GitHub builds the app on its Macs
 - `Sources/BlinkCursor/`: the app (`CameraCapture`, `FaceTracker`, `MouseOutput`, `CalibrationView`, menu bar, permissions)
 - `Tests/GazeCoreTests/`: tests with synthetic eye data
 - `scripts/bundle.sh`: builds and signs `BlinkCursor.app`
-- `.github/workflows/ci.yml` and `release.yml`
+- `.github/workflows/ci.yml`: tests, builds and signs; on a version tag it also publishes the release
 - `CLAUDE.md`, `README.md`, `docs/PLAN.md`
 
 ## Steps
@@ -85,3 +85,4 @@ Each step from 2 onward is its own pull request. Steps 3 to 5 each need about 10
 ## Progress
 
 - 2026-12-31: Step 1 done. Repo created.
+- 2026-12-31: Step 2. CI builds, tests, signs and starts the app. Tags with a suffix (`v0.1.0-test.1`) publish a prerelease.
