@@ -42,8 +42,6 @@ jobs:
           security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$SIGNING_P12_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain" login.keychain-db
-          security find-certificate -c "BlinkCursor Signing" -p "$keychain" > "$RUNNER_TEMP/signing.pem"
-          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$RUNNER_TEMP/signing.pem"
           rm "$RUNNER_TEMP/signing.p12"
           echo "SIGN_IDENTITY=BlinkCursor Signing" >> "$GITHUB_ENV"
 
@@ -60,6 +58,28 @@ jobs:
           pgrep -x BlinkCursor || { cat ~/Library/Logs/DiagnosticReports/BlinkCursor* 2>/dev/null | head -100; exit 1; }
           pkill -x BlinkCursor
 
+      # The self-signed certificate is deliberately not trusted here, as on the user's Mac.
+      - name: Check that the app can update itself to the newest release
+        if: env.SIGN_IDENTITY != ''
+        timeout-minutes: 2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          app="$RUNNER_TEMP/BlinkCursor.app"
+          ditto dist/BlinkCursor.app "$app"
+          newest="$(GH_TOKEN="$GITHUB_TOKEN" gh api "repos/$GITHUB_REPOSITORY/releases" --jq '.[0].tag_name')"
+          version() { plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"; }
+          echo "Installed $(version), newest release $newest"
+          open --env GITHUB_TOKEN="$GITHUB_TOKEN" "$app" --args -installUpdate YES
+          for _ in $(seq 40); do [ "v$(version)" = "$newest" ] && break; sleep 1; done
+          sleep 4
+          screencapture -x "$RUNNER_TEMP/updated.png" || true
+          echo "Now installed: $(version)"
+          [ "v$(version)" = "$newest" ]
+          codesign --verify --strict "$app"
+          pgrep -x BlinkCursor
+          pkill -x BlinkCursor
+
       - uses: actions/upload-artifact@v7
         with:
           name: BlinkCursor
@@ -68,7 +88,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: startup-screenshot
-          path: ${{ runner.temp }}/screen.png
+          path: ${{ runner.temp }}/*.png
           if-no-files-found: ignore
 
   release:

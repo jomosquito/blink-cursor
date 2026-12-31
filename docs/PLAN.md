@@ -86,3 +86,5 @@ Each step from 2 onward is its own pull request. Steps 3 to 5 each need about 10
 
 - 2026-12-31: Step 1 done. Repo created.
 - 2026-12-31: Step 2. CI builds, tests, signs and starts the app. Tags with a suffix (`v0.1.0-test.1`) publish a prerelease.
+- 2026-12-31: Step 3 built: tracking test app. Waiting for results from the MacBook Neo.
+- 2026-12-31: The app updates itself from GitHub Releases, accepting only builds with its own signature, and sends results through a prefilled GitHub issue.
