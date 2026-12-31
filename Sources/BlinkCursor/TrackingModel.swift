@@ -169,8 +169,9 @@ final class TrackingModel: ObservableObject {
 
     private func showWindow(on screen: NSScreen) {
         if testWindow != nil { return }
-        let window = KeyableWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        let window = TestWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        window.onEscape = { [weak self] in self?.endTest() }
         // Cover the menu bar and Dock so dots can use the whole screen.
         window.level = .screenSaver
         let content = NSHostingView(rootView: TestView(model: self))
@@ -182,7 +183,19 @@ final class TrackingModel: ObservableObject {
     }
 }
 
-/// Borderless windows refuse keyboard focus by default, which would disable the Escape key.
-private final class KeyableWindow: NSWindow {
+/// Covers the whole screen, so Escape must always work, whichever view has focus.
+private final class TestWindow: NSWindow {
+    var onEscape: (() -> Void)?
+
+    /// Borderless windows refuse keyboard focus by default.
     override var canBecomeKey: Bool { true }
+
+    override func sendEvent(_ event: NSEvent) {
+        let escapeKey: UInt16 = 53
+        if event.type == .keyDown, event.keyCode == escapeKey {
+            onEscape?()
+        } else {
+            super.sendEvent(event)
+        }
+    }
 }

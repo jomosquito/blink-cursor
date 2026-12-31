@@ -42,7 +42,6 @@ struct TestView: View {
         }
         .foregroundStyle(.white)
         .ignoresSafeArea()
-        .onExitCommand { model.endTest() }
     }
 
     private func results(_ report: TrackingReport) -> some View {
