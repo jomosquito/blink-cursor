@@ -3,14 +3,47 @@ import SwiftUI
 @main
 struct BlinkCursorApp: App {
     @StateObject private var model = TrackingModel()
+    @StateObject private var updater = Updater()
 
     var body: some Scene {
         Window("BlinkCursor tracking test", id: "main") {
-            MainView(model: model)
-                .frame(minWidth: 560, minHeight: 480)
-                .task { await model.start() }
+            VStack(spacing: 0) {
+                UpdateBar(updater: updater)
+                MainView(model: model).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(minWidth: 560, minHeight: 520)
+            .task { await model.start() }
+            .task {
+                await updater.check()
+                // CI passes "-installUpdate YES" to test the updater without a click.
+                if UserDefaults.standard.bool(forKey: "installUpdate") { await updater.install() }
+            }
         }
         .defaultSize(width: 720, height: 560)
+    }
+}
+
+private struct UpdateBar: View {
+    @ObservedObject var updater: Updater
+
+    var body: some View {
+        HStack {
+            Text("Version \(Updater.currentVersion)").foregroundStyle(.secondary)
+            Spacer()
+            switch updater.state {
+            case .upToDate:
+                EmptyView()
+            case .available(let version, _):
+                Button("Update to \(version)") { Task { await updater.install() } }
+                    .buttonStyle(.borderedProminent)
+            case .installing:
+                Text("Updating. The app will reopen.")
+            case .failed(let reason):
+                Text(reason).foregroundStyle(.orange)
+            }
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
     }
 }
 

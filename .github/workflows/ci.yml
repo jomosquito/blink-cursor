@@ -60,6 +60,26 @@ jobs:
           pgrep -x BlinkCursor || { cat ~/Library/Logs/DiagnosticReports/BlinkCursor* 2>/dev/null | head -100; exit 1; }
           pkill -x BlinkCursor
 
+      # The user's Mac does not trust the self-signed certificate, so stop trusting it here too.
+      - name: Check that the app can update itself to the newest release
+        if: env.SIGN_IDENTITY != ''
+        run: |
+          sudo security remove-trusted-cert -d "$RUNNER_TEMP/signing.pem"
+          app="$RUNNER_TEMP/BlinkCursor.app"
+          ditto dist/BlinkCursor.app "$app"
+          newest="$(curl -fsS https://api.github.com/repos/$GITHUB_REPOSITORY/releases | jq -r '.[0].tag_name')"
+          version() { plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist"; }
+          echo "Installed $(version), newest release $newest"
+          open "$app" --args -installUpdate YES
+          for _ in $(seq 40); do [ "v$(version)" = "$newest" ] && break; sleep 1; done
+          sleep 4
+          screencapture -x "$RUNNER_TEMP/updated.png" || true
+          echo "Now installed: $(version)"
+          [ "v$(version)" = "$newest" ]
+          codesign --verify --strict "$app"
+          pgrep -x BlinkCursor
+          pkill -x BlinkCursor
+
       - uses: actions/upload-artifact@v7
         with:
           name: BlinkCursor
@@ -68,7 +88,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: startup-screenshot
-          path: ${{ runner.temp }}/screen.png
+          path: ${{ runner.temp }}/*.png
           if-no-files-found: ignore
 
   release:

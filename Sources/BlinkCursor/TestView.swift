@@ -69,11 +69,16 @@ struct TestView: View {
     private func buttons(copying text: String?) -> some View {
         HStack {
             if let text {
+                Button("Send results") {
+                    NSWorkspace.shared.open(newIssue(with: text))
+                    // The full-screen test would hide the browser.
+                    model.endTest()
+                }
+                .buttonStyle(.borderedProminent)
                 Button("Copy results") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)
                 }
-                .buttonStyle(.borderedProminent)
             }
             Button("Run again") { model.startTest() }
             Button("Close") { model.endTest() }
@@ -82,15 +87,22 @@ struct TestView: View {
     }
 }
 
+/// A GitHub page with the results filled in. Nothing is posted until the user submits it there.
+private func newIssue(with text: String) -> URL {
+    URL(string: "https://github.com/jomosquito/blink-cursor/issues/new")!.appending(queryItems: [
+        URLQueryItem(name: "title", value: "Tracking test results"),
+        URLQueryItem(name: "body", value: "```\n\(text)\n```"),
+    ])
+}
+
 extension TrackingReport {
     /// Plain text for pasting into a chat or an issue.
     var text: String {
         func number(_ value: Double, _ digits: Int) -> String { String(format: "%.\(digits)f", value) }
         func verdict(_ passes: Bool) -> String { passes ? "pass" : "FAIL" }
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "unknown"
         let perDot = checks.map { "\(number($0.error, 1))±\(number($0.jitter, 1))" }.joined(separator: ", ")
         return """
-        BlinkCursor \(version) tracking test
+        BlinkCursor \(Updater.currentVersion) tracking test
         macOS \(ProcessInfo.processInfo.operatingSystemVersionString)
         Speed: \(verdict(speedPasses)), \(number(framesPerSecond, 1)) fps
         Gaze: \(verdict(gazePasses)), error \(number(typicalError, 1)) cm, jitter \(number(typicalJitter, 1)) cm
